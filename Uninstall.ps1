@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$Root = 'C:\ProgramData\CodexPowerGuard',
+    [string]$Root = (Join-Path $env:ProgramData 'PowerGuard'),
     [switch]$KeepData
 )
 

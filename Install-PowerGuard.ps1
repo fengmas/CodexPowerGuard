@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$Root = 'C:\ProgramData\CodexPowerGuard',
+    [string]$Root = (Join-Path $env:ProgramData 'PowerGuard'),
     [string]$SmtpHost = 'smtp.163.com',
     [int]$SmtpPort = 465,
     [string]$SmtpFrom = '',
@@ -178,7 +178,7 @@ $startupSettings = New-ScheduledTaskSettingsSet `
 $startupPrincipal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
 
 Register-ScheduledTask `
-    -TaskName 'Codex-PowerGuard-StartupNotify' `
+    -TaskName 'PowerGuard-StartupNotify' `
     -TaskPath '\' `
     -Description 'Email a boot report without requiring a Windows desktop login.' `
     -Action $startupAction `
@@ -219,7 +219,7 @@ $shutdownSettings = New-ScheduledTaskSettingsSet `
 $shutdownPrincipal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Highest
 
 Register-ScheduledTask `
-    -TaskName 'Codex-PowerGuard-IdleShutdown' `
+    -TaskName 'PowerGuard-IdleShutdown' `
     -TaskPath '\' `
     -Description 'Between the configured hours, prompt and shut down after the configured keyboard and mouse idle time.' `
     -Action $shutdownAction `
@@ -236,8 +236,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "icacls failed while locking down $Root."
 }
 
-$startupTask = Get-ScheduledTask -TaskName 'Codex-PowerGuard-StartupNotify'
-$shutdownTask = Get-ScheduledTask -TaskName 'Codex-PowerGuard-IdleShutdown'
+$legacyTasksRemoved = Remove-PowerGuardLegacyTasks
+$startupTask = Get-ScheduledTask -TaskName 'PowerGuard-StartupNotify'
+$shutdownTask = Get-ScheduledTask -TaskName 'PowerGuard-IdleShutdown'
 [pscustomobject]@{
     Root             = $Root
     Smtp             = '{0}:{1}' -f $SmtpHost, $SmtpPort
@@ -247,6 +248,7 @@ $shutdownTask = Get-ScheduledTask -TaskName 'Codex-PowerGuard-IdleShutdown'
     StartupTask      = '{0} ({1})' -f $startupTask.TaskName, $startupTask.State
     WakeTask         = '{0} ({1})' -f $wakeTaskInfo.TaskName, $wakeTaskInfo.State
     ShutdownTask     = '{0} ({1})' -f $shutdownTask.TaskName, $shutdownTask.State
+    LegacyTasksRemoved = @($legacyTasksRemoved) -join ', '
     ShutdownWindow   = '{0}-{1}' -f $StartTime, $EndTime
     IdleMinutes      = $IdleMinutes
     CountdownSeconds = $CountdownSeconds

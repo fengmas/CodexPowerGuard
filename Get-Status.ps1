@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$Root = (Join-Path $env:ProgramData 'CodexPowerGuard')
+    [string]$Root = (Join-Path $env:ProgramData 'PowerGuard')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,11 +11,10 @@ if (-not (Test-Path -LiteralPath $paths.Config -PathType Leaf)) {
     throw "PowerGuard is not configured at $Root."
 }
 
-$tasks = foreach ($name in @('Codex-PowerGuard-StartupNotify', 'Codex-PowerGuard-WakeNotify', 'Codex-PowerGuard-IdleShutdown')) {
+$tasks = foreach ($name in Get-PowerGuardTaskNames) {
     Get-PowerGuardTaskSnapshot -TaskName $name
 }
 $config = Get-PowerGuardConfig -Paths $paths
-$config.Smtp.Password = $null
 
 [pscustomobject]@{
     Root           = $Root
