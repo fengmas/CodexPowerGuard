@@ -1,0 +1,9 @@
+*.eml
+*.tmp
+*.log
+.env
+.env.*
+config.json
+secrets/
+state/
+logs/
