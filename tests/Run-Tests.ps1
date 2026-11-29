@@ -3,6 +3,7 @@ param()
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+$PSNativeCommandUseErrorActionPreference = $false
 
 $modulePath = Join-Path (Split-Path $PSScriptRoot -Parent) 'PowerGuard.psm1'
 Import-Module $modulePath -Force
@@ -12,6 +13,31 @@ function Assert-True {
     param([bool]$Condition, [string]$Message)
     if (-not $Condition) {
         $script:failures.Add($Message)
+    }
+}
+
+$paths = Get-PowerGuardPaths
+Assert-True ($paths.Root -eq (Join-Path $env:ProgramData 'PowerGuard')) 'Default installation root must be PowerGuard.'
+$taskNames = @(Get-PowerGuardTaskNames)
+Assert-True ($taskNames.Count -eq 3) 'There must be exactly three current scheduled tasks.'
+Assert-True (-not ($taskNames | Where-Object { $_ -notmatch '^PowerGuard-' })) 'Current task names must use the PowerGuard prefix.'
+Assert-True (-not (Test-PowerGuardScheduledTask -TaskName 'DefinitelyMissing-PowerGuard-Task')) 'Missing task detection must return false.'
+$legacyTaskNames = @(Get-PowerGuardLegacyTaskNames)
+Assert-True ($legacyTaskNames.Count -eq 3) 'There must be exactly three legacy task names for migration.'
+Assert-True (-not ($legacyTaskNames | Where-Object { $_ -notmatch '^Codex-PowerGuard-' })) 'Legacy task names must stay namespaced for safe migration.'
+
+$secretPath = Join-Path $env:TEMP ('powerguard-secret-{0}' -f [guid]::NewGuid().ToString('N'))
+try {
+    New-Item -ItemType Directory -Path $secretPath -Force | Out-Null
+    $secretPaths = [pscustomobject]@{ Secret = Join-Path $secretPath 'smtp.json' }
+    $null = Protect-PowerGuardSecret -Paths $secretPaths -UserName 'sender@example.invalid' -Password 'round-trip-value'
+    $roundTrip = Unprotect-PowerGuardSecret -Paths $secretPaths
+    Assert-True ($roundTrip.UserName -eq 'sender@example.invalid' -and $roundTrip.Password -eq 'round-trip-value') 'SMTP secret must round-trip through machine DPAPI.'
+    $roundTrip.Password = $null
+}
+finally {
+    if (Test-Path -LiteralPath $secretPath) {
+        Remove-Item -LiteralPath $secretPath -Recurse -Force
     }
 }
 

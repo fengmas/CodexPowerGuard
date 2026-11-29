@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$Root = 'C:\ProgramData\CodexPowerGuard',
+    [string]$Root = (Join-Path $env:ProgramData 'PowerGuard'),
     [switch]$TestMode,
     [ValidateSet('boot', 'wake')]
     [string]$Event = 'boot'
@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-if (-not ('CodexPowerGuard.ConsoleWindow' -as [type])) {
+if (-not ('PowerGuard.ConsoleWindow' -as [type])) {
     Import-Module (Join-Path $PSScriptRoot 'PowerGuard.psm1') -Force
 }
 else {
@@ -17,7 +17,7 @@ else {
 }
 
 $paths = Get-PowerGuardPaths -Root $Root
-$mutex = [Threading.Mutex]::new($false, 'Global\CodexPowerGuard.StartupNotify')
+$mutex = [Threading.Mutex]::new($false, 'Global\PowerGuard.StartupNotify')
 $hasMutex = $false
 
 try {

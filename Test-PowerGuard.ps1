@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$Root = 'C:\ProgramData\CodexPowerGuard'
+    [string]$Root = (Join-Path $env:ProgramData 'PowerGuard')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -12,9 +12,10 @@ $secret = Unprotect-PowerGuardSecret -Paths $paths
 $secretLength = $secret.Password.Length
 $secret.Password = $null
 
-$startup = Get-PowerGuardTaskSnapshot -TaskName 'Codex-PowerGuard-StartupNotify'
-$wake = Get-PowerGuardTaskSnapshot -TaskName 'Codex-PowerGuard-WakeNotify'
-$shutdown = Get-PowerGuardTaskSnapshot -TaskName 'Codex-PowerGuard-IdleShutdown'
+$taskNames = Get-PowerGuardTaskNames
+$startup = Get-PowerGuardTaskSnapshot -TaskName $taskNames[0]
+$wake = Get-PowerGuardTaskSnapshot -TaskName $taskNames[1]
+$shutdown = Get-PowerGuardTaskSnapshot -TaskName $taskNames[2]
 $startupXml = $startup.Xml
 $wakeXml = $wake.Xml
 $shutdownXml = $shutdown.Xml

@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$Root = (Join-Path $env:ProgramData 'CodexPowerGuard')
+    [string]$Root = (Join-Path $env:ProgramData 'PowerGuard')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,7 +11,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     throw 'Start an elevated PowerShell window, then run Configure.ps1 again.'
 }
 
-Write-Host 'CodexPowerGuard configuration' -ForegroundColor Cyan
+Write-Host 'PowerGuard configuration' -ForegroundColor Cyan
 Write-Host 'Press Enter to accept the value shown in brackets.' -ForegroundColor DarkGray
 $smtpUser = Read-Host 'SMTP account, for example name@example.com'
 if ([string]::IsNullOrWhiteSpace($smtpUser)) {
@@ -36,7 +36,7 @@ if ([string]::IsNullOrWhiteSpace($endTime)) {
     $endTime = '07:00'
 }
 
-$credentialFile = Join-Path $env:TEMP ('codex-powerguard-{0}.tmp' -f [guid]::NewGuid().ToString('N'))
+$credentialFile = Join-Path $env:TEMP ('powerguard-{0}.tmp' -f [guid]::NewGuid().ToString('N'))
 try {
     $secure = Read-Host -AsSecureString 'SMTP password or authorization code'
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)

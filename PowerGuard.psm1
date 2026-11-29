@@ -1,13 +1,88 @@
 ﻿Set-StrictMode -Version Latest
 
 $script:ModuleRoot = $PSScriptRoot
-$script:LastInputTypeName = 'CodexPowerGuard.LastInputProbe'
-$script:ConsoleWindowTypeName = 'CodexPowerGuard.ConsoleWindow'
+$script:LastInputTypeName = 'PowerGuard.LastInputProbe'
+$script:ConsoleWindowTypeName = 'PowerGuard.ConsoleWindow'
+$script:LegacySecretEntropy = 'CodexPowerGuard SMTP credential v1'
+$script:SecretEntropy = 'PowerGuard SMTP credential v1'
+$script:TaskNames = @(
+    'PowerGuard-StartupNotify'
+    'PowerGuard-WakeNotify'
+    'PowerGuard-IdleShutdown'
+)
+$script:LegacyTaskNames = @(
+    'Codex-PowerGuard-StartupNotify'
+    'Codex-PowerGuard-WakeNotify'
+    'Codex-PowerGuard-IdleShutdown'
+)
+
+function Get-PowerGuardTaskNames {
+    return @($script:TaskNames)
+}
+
+function Get-PowerGuardLegacyTaskNames {
+    return @($script:LegacyTaskNames)
+}
+
+function Remove-PowerGuardScheduledTask {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$TaskName
+    )
+
+    $service = New-Object -ComObject Schedule.Service
+    $service.Connect()
+    $folder = $service.GetFolder('\')
+    try {
+        [void]$folder.GetTask($TaskName)
+    }
+    catch {
+        return $false
+    }
+    try {
+        $folder.DeleteTask($TaskName, 0)
+    }
+    catch {
+        throw "Failed to remove scheduled task $TaskName`: $($_.Exception.Message)"
+    }
+    return $true
+}
+
+function Test-PowerGuardScheduledTask {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string]$TaskName
+    )
+
+    $service = New-Object -ComObject Schedule.Service
+    $service.Connect()
+    try {
+        [void]$service.GetFolder('\').GetTask($TaskName)
+        return $true
+    }
+    catch {
+        return $false
+    }
+}
+
+function Remove-PowerGuardLegacyTasks {
+    [CmdletBinding()]
+    param()
+
+    $removed = foreach ($taskName in $script:LegacyTaskNames) {
+        if (Remove-PowerGuardScheduledTask -TaskName $taskName) {
+            $taskName
+        }
+    }
+    return @($removed)
+}
 
 function Get-PowerGuardPaths {
     [CmdletBinding()]
     param(
-        [string]$Root = 'C:\ProgramData\CodexPowerGuard'
+        [string]$Root = 'C:\ProgramData\PowerGuard'
     )
 
     [pscustomobject]@{
@@ -95,7 +170,7 @@ function Hide-PowerGuardConsole {
 using System;
 using System.Runtime.InteropServices;
 
-namespace CodexPowerGuard
+namespace PowerGuard
 {
     public static class ConsoleWindow
     {
@@ -118,7 +193,7 @@ namespace CodexPowerGuard
 '@
     }
 
-    [CodexPowerGuard.ConsoleWindow]::Hide()
+    [PowerGuard.ConsoleWindow]::Hide()
 }
 
 function Get-PowerGuardIdleSeconds {
@@ -131,7 +206,7 @@ using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-namespace CodexPowerGuard
+namespace PowerGuard
 {
     public static class LastInputProbe
     {
@@ -162,7 +237,7 @@ namespace CodexPowerGuard
 '@
     }
 
-    return [CodexPowerGuard.LastInputProbe]::GetIdleSeconds()
+    return [PowerGuard.LastInputProbe]::GetIdleSeconds()
 }
 
 function ConvertTo-PowerGuardClockTime {
@@ -222,7 +297,7 @@ function Protect-PowerGuardSecret {
     try {
         $cipher = [Security.Cryptography.ProtectedData]::Protect(
             $plain,
-            [Text.Encoding]::UTF8.GetBytes('CodexPowerGuard SMTP credential v1'),
+            [Text.Encoding]::UTF8.GetBytes($script:SecretEntropy),
             [Security.Cryptography.DataProtectionScope]::LocalMachine
         )
     }
@@ -269,11 +344,25 @@ function Unprotect-PowerGuardSecret {
     }
 
     $cipher = [Convert]::FromBase64String($secret.CipherText)
-    $plain = [Security.Cryptography.ProtectedData]::Unprotect(
-        $cipher,
-        [Text.Encoding]::UTF8.GetBytes('CodexPowerGuard SMTP credential v1'),
-        [Security.Cryptography.DataProtectionScope]::LocalMachine
-    )
+    $plain = $null
+    $entropyCandidates = @($script:SecretEntropy, $script:LegacySecretEntropy) | Select-Object -Unique
+    $lastError = $null
+    foreach ($entropy in $entropyCandidates) {
+        try {
+            $plain = [Security.Cryptography.ProtectedData]::Unprotect(
+                $cipher,
+                [Text.Encoding]::UTF8.GetBytes($entropy),
+                [Security.Cryptography.DataProtectionScope]::LocalMachine
+            )
+            break
+        }
+        catch {
+            $lastError = $_
+        }
+    }
+    if ($null -eq $plain) {
+        throw "Unable to decrypt the SMTP secret with the current or legacy PowerGuard key: $($lastError.Exception.Message)"
+    }
     try {
         return [pscustomobject]@{
             UserName = [string]$secret.UserName
@@ -402,7 +491,7 @@ function Format-PowerGuardMimeMessage {
         'MIME-Version: 1.0'
         'Content-Type: text/plain; charset=UTF-8'
         'Content-Transfer-Encoding: base64'
-        "X-Codex-PowerGuard: $Tag"
+        "X-PowerGuard: $Tag"
         ''
     ) + $wireBodyLines
     return ($wireLines -join "`r`n") + "`r`n"
@@ -826,7 +915,7 @@ function Format-PowerGuardWakeReport {
 function Install-PowerGuard {
     [CmdletBinding()]
     param(
-        [string]$Root = 'C:\ProgramData\CodexPowerGuard',
+        [string]$Root = 'C:\ProgramData\PowerGuard',
         [string]$SmtpHost = 'smtp.163.com',
         [int]$SmtpPort = 465,
         [string]$SmtpFrom = '',
@@ -951,7 +1040,7 @@ function Install-PowerGuard {
         -DontStopIfGoingOnBatteries `
         -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
     Register-ScheduledTask `
-        -TaskName 'Codex-PowerGuard-StartupNotify' `
+        -TaskName 'PowerGuard-StartupNotify' `
         -TaskPath '\' `
         -Description 'Email a boot report without requiring a Windows desktop login.' `
         -Action (New-ScheduledTaskAction -Execute $powerShellPath -Argument $startupArguments) `
@@ -983,7 +1072,7 @@ function Install-PowerGuard {
         -DontStopIfGoingOnBatteries `
         -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
     Register-ScheduledTask `
-        -TaskName 'Codex-PowerGuard-IdleShutdown' `
+        -TaskName 'PowerGuard-IdleShutdown' `
         -TaskPath '\' `
         -Description 'Between the configured hours, prompt and shut down after the configured keyboard and mouse idle time.' `
         -Action (New-ScheduledTaskAction -Execute $powerShellPath -Argument $shutdownArguments) `
@@ -998,8 +1087,9 @@ function Install-PowerGuard {
         throw "icacls failed while locking down $Root."
     }
 
-    $startupTask = Get-PowerGuardTaskSnapshot -TaskName 'Codex-PowerGuard-StartupNotify'
-    $shutdownTask = Get-PowerGuardTaskSnapshot -TaskName 'Codex-PowerGuard-IdleShutdown'
+    $legacyTasksRemoved = Remove-PowerGuardLegacyTasks
+    $startupTask = Get-PowerGuardTaskSnapshot -TaskName $script:TaskNames[0]
+    $shutdownTask = Get-PowerGuardTaskSnapshot -TaskName $script:TaskNames[2]
     return [pscustomobject]@{
         Root             = $Root
         Smtp             = '{0}:{1}' -f $SmtpHost, $SmtpPort
@@ -1012,6 +1102,7 @@ function Install-PowerGuard {
         IdleMinutes      = $IdleMinutes
         CountdownSeconds = $CountdownSeconds
         TestMessageId    = if ($SkipEmailTest) { $null } else { $testMessageId }
+        LegacyTasksRemoved = @($legacyTasksRemoved) -join ', '
         Log              = $paths.Log
     }
 }
@@ -1019,7 +1110,7 @@ function Install-PowerGuard {
 function Register-PowerGuardWakeTask {
     [CmdletBinding()]
     param(
-        [string]$Root = 'C:\ProgramData\CodexPowerGuard'
+        [string]$Root = 'C:\ProgramData\PowerGuard'
     )
 
     $paths = Get-PowerGuardPaths -Root $Root
@@ -1044,7 +1135,7 @@ function Register-PowerGuardWakeTask {
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
     <Description>Email a resume report after the laptop wakes from sleep or hibernate.</Description>
-    <URI>\Codex-PowerGuard-WakeNotify</URI>
+    <URI>\PowerGuard-WakeNotify</URI>
   </RegistrationInfo>
   <Principals>
     <Principal id="Author">
@@ -1077,17 +1168,17 @@ function Register-PowerGuardWakeTask {
     $tempXml = Join-Path $env:TEMP ('powerguard-wake-{0}.xml' -f [guid]::NewGuid().ToString('N'))
     try {
         [IO.File]::WriteAllText($tempXml, $taskXml, [Text.Encoding]::Unicode)
-        Register-ScheduledTask -TaskName 'Codex-PowerGuard-WakeNotify' -Xml (Get-Content -LiteralPath $tempXml -Raw) -Force | Out-Null
+        Register-ScheduledTask -TaskName 'PowerGuard-WakeNotify' -Xml (Get-Content -LiteralPath $tempXml -Raw) -Force | Out-Null
     }
     finally {
         Remove-Item -LiteralPath $tempXml -Force -ErrorAction SilentlyContinue
     }
-    $taskXml = Export-ScheduledTask -TaskName 'Codex-PowerGuard-WakeNotify'
+    $taskXml = Export-ScheduledTask -TaskName 'PowerGuard-WakeNotify'
     if ($taskXml -notmatch '<EventTrigger>' -or $taskXml -notmatch '<UserId>S-1-5-18</UserId>') {
         throw 'Wake task registration did not produce the expected SYSTEM event trigger.'
     }
     return [pscustomobject]@{
-        TaskName  = 'Codex-PowerGuard-WakeNotify'
+        TaskName  = 'PowerGuard-WakeNotify'
         State     = 'Ready'
         Principal = 'SYSTEM'
         Trigger   = 'Microsoft-Windows-Power-Troubleshooter/EventID=1'
@@ -1097,7 +1188,7 @@ function Register-PowerGuardWakeTask {
 function Uninstall-PowerGuard {
     [CmdletBinding()]
     param(
-        [string]$Root = 'C:\ProgramData\CodexPowerGuard',
+        [string]$Root = 'C:\ProgramData\PowerGuard',
         [switch]$KeepData
     )
 
@@ -1107,16 +1198,14 @@ function Uninstall-PowerGuard {
         throw 'Run this uninstaller from an elevated PowerShell window.'
     }
 
-    foreach ($taskName in @('Codex-PowerGuard-StartupNotify', 'Codex-PowerGuard-WakeNotify', 'Codex-PowerGuard-IdleShutdown')) {
-        $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
-        if ($task) {
-            Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
-        }
+    $taskNames = @($script:TaskNames) + @($script:LegacyTaskNames)
+    foreach ($taskName in $taskNames) {
+        [void](Remove-PowerGuardScheduledTask -TaskName $taskName)
     }
 
     if (-not $KeepData -and (Test-Path -LiteralPath $Root)) {
         $resolved = [IO.Path]::GetFullPath($Root).TrimEnd('\')
-        if ($resolved -ne 'C:\ProgramData\CodexPowerGuard') {
+        if ($resolved -notin @('C:\ProgramData\PowerGuard', 'C:\ProgramData\CodexPowerGuard')) {
             throw "Refusing to remove unexpected path: $resolved"
         }
         Remove-Item -LiteralPath $resolved -Recurse -Force

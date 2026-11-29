@@ -4,7 +4,7 @@ param(
     [string]$SmtpFrom,
     [string[]]$Recipients = @(),
     [string]$CredentialFile,
-    [string]$Root = 'C:\ProgramData\CodexPowerGuard',
+    [string]$Root = (Join-Path $env:ProgramData 'PowerGuard'),
     [string]$StartTime = '02:00',
     [string]$EndTime = '07:00',
     [ValidateRange(1, 1440)]

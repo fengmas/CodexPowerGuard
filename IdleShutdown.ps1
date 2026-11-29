@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$Root = 'C:\ProgramData\CodexPowerGuard',
+    [string]$Root = (Join-Path $env:ProgramData 'PowerGuard'),
     [switch]$Status,
     [switch]$TestMode,
     [switch]$SimulateEligible,
@@ -14,7 +14,7 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'PowerGuard.psm1') -Force
 
 $paths = Get-PowerGuardPaths -Root $Root
-$mutex = [Threading.Mutex]::new($false, 'Local\CodexPowerGuard.IdleShutdown')
+$mutex = [Threading.Mutex]::new($false, 'Local\PowerGuard.IdleShutdown')
 $hasMutex = $false
 
 try {
