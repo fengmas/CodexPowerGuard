@@ -4,6 +4,8 @@
 .env
 .env.*
 config.json
+email-secret.dat
+power-state.json
 secrets/
 state/
 logs/
